@@ -45,6 +45,7 @@ kotlin {
         commonMain.dependencies {
             // Bundle
             implementation(dependencyNotation = libs.bundles.sharedUI.commons.libs)
+            implementation(libs.kotlinx.datetime)
         }
         // Android
         androidMain.dependencies {

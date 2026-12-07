@@ -34,6 +34,7 @@ lib-sqlite = "2.7.1"
 lib-okhttp-profiler = "1.1.1"
 lib-room = "2.8.5"
 lib-datastore = "1.2.1"
+kotlinxDatetime= "0.8.0"
 # Plugins
 lib-agp = "9.3.3"
 lib-composeMultiplatform = "1.12.0"
@@ -46,6 +47,7 @@ espressoCore = "3.7.0"
 kotlinStdlib = "2.4.20"
 runner = "1.7.0"
 core = "1.7.0"
+
 
 [libraries]
 # AndroidX
@@ -111,6 +113,9 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlinStdlib" }
 androidx-runner = { group = "androidx.test", name = "runner", version.ref = "runner" }
 androidx-core = { group = "androidx.test", name = "core", version.ref = "core" }
+
+# Datetime
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 
 [bundles]
 sharedUI-commons-libs = [

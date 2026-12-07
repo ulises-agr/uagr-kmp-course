@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.uagr.kmp.course.presentation.feature.clock.ClockScreen
 import com.uagr.kmp.course.presentation.feature.login.ui.LoginScreen
 import com.uagr.kmp.course.presentation.feature.packages.navigation.PackagesNavigation
 
@@ -15,10 +16,11 @@ data object LoginNavigation : Screen  {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        LoginScreen(
+        /**LoginScreen(
             onLoginSuccess = {
                 navigator.replaceAll(item = PackagesNavigation)
             },
-        )
+        )*/
+        ClockScreen()
     }
 }
