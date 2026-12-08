@@ -50,6 +50,7 @@ fun LoginContainer(
     passwordVisible: Boolean = false,
     onPasswordVisibleChange: (Boolean) -> Unit = {},
     onLoginClick: () -> Unit = {},
+    onClockWeatherClick: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
@@ -114,6 +115,13 @@ fun LoginContainer(
                     text = stringResource(Res.string.login),
                 )
                 Spacer(modifier = Modifier.height(height = Dimens.height8))
+
+                ButtonCustom(
+                    onClick = onClockWeatherClick,
+                    backgroundButton = AppTheme.colors.backgrounds.black,
+                    textColor = AppTheme.colors.backgrounds.white,
+                    text = "Consultar reloj y clima",
+                )
             },
         )
         Spacer(modifier = Modifier.fillMaxWidth().weight(2f))

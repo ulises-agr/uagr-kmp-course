@@ -61,3 +61,21 @@ actual fun createHttpClient(appDataStore: AppDataStore): HttpClient = HttpClient
         url(urlString = NetworkUrl.BASE_URL)
     }
 }
+
+actual fun createWeatherHttpClient(): HttpClient {
+    return HttpClient(Darwin) {
+        install(ContentNegotiation) {
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                }
+            )
+        }
+
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15000
+            connectTimeoutMillis = 15000
+            socketTimeoutMillis = 15000
+        }
+    }
+}

@@ -22,6 +22,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
     onLoginSuccess: () -> Unit = {},
+    onClockWeatherClick: () -> Unit = {},
 ) {
     val loginUiState by viewModel.loginUiState.collectAsStateWithLifecycle()
 
@@ -55,6 +56,7 @@ fun LoginScreen(
                     password = loginUiState.password
                 )
             },
+            onClockWeatherClick = onClockWeatherClick,
         )
         Loader()
         DialogCustom(

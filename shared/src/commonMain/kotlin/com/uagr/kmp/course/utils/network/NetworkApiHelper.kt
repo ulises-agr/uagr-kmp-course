@@ -12,6 +12,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.io.IOException
+import kotlinx.coroutines.CancellationException
 
 suspend inline fun <reified Response : BaseResponse, Domain> safeApiCall(
     crossinline apiCall: suspend () -> HttpResponse,
@@ -64,3 +65,76 @@ suspend inline fun <reified Response : BaseResponse, Domain> safeApiCall(
             )
         }
     }
+
+
+
+
+suspend inline fun <reified Response, Domain> safeExternalApiCall(
+    crossinline apiCall: suspend () -> HttpResponse,
+    crossinline transform: (Response) -> Domain,
+    crossinline getErrorMessage: suspend (HttpResponse) -> String?
+): NetworkResult<Domain> =
+    try {
+        val response = apiCall()
+        val status = response.status.value
+
+        if (response.status.isSuccess()) {
+
+            val body = response.body<Response>()
+
+            NetworkResult.Success(
+                response = transform(body)
+            )
+
+        } else {
+
+            val message = getErrorMessage(response)
+
+            NetworkResult.Error(
+                message = message?.takeIf { it.isNotBlank() }
+                    ?: "Error HTTP: $status",
+                code = status,
+                errorType = NetworkErrorType.HTTP
+            )
+        }
+
+    } catch (exception: TimeoutCancellationException) {
+
+        NetworkResult.Error(
+            message = "Error timeout: ${exception.message}",
+            errorType = NetworkErrorType.TIMEOUT
+        )
+
+    } catch (exception: CancellationException) {
+        throw exception
+
+    } catch (exception: Exception) {
+
+        exception.printStackTrace()
+
+        when (exception) {
+            is IOException -> NetworkResult.Error(
+                message = "Error red: ${exception.message}",
+                errorType = NetworkErrorType.NETWORK
+            )
+
+            is ClientRequestException -> NetworkResult.Error(
+                message = "Error client (${exception.response.status.value}): ${exception.message}",
+                code = exception.response.status.value,
+                errorType = NetworkErrorType.HTTP
+            )
+
+            is ServerResponseException -> NetworkResult.Error(
+                message = "Error server (${exception.response.status.value}): ${exception.message}",
+                code = exception.response.status.value,
+                errorType = NetworkErrorType.HTTP
+            )
+
+            else -> NetworkResult.Error(
+                message = "Error unknown: ${exception.message}",
+                errorType = NetworkErrorType.UNKNOWN
+            )
+        }
+    }
+
+
