@@ -1,9 +1,9 @@
-
 package com.uagr.kmp.course.presentation.feature.clock.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uagr.kmp.course.domain.model.base.ErrorDialogModel
+import com.uagr.kmp.course.domain.model.clock.ClockWeatherModel
 import com.uagr.kmp.course.domain.usecase.clock.GetClockWeatherUseCase
 import com.uagr.kmp.course.utils.dateformatte.DateFormatterUtils
 import com.uagr.kmp.course.utils.network.NetworkResult
@@ -12,20 +12,21 @@ import course.shared.generated.resources.Res
 import course.shared.generated.resources.accept
 import course.shared.generated.resources.error
 import course.shared.generated.resources.please_try_again_later
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.getString
-import kotlin.time.Clock
 import org.koin.core.annotation.KoinViewModel
+import kotlin.time.Clock
 
 @KoinViewModel
 class ClockViewModel(
@@ -89,104 +90,129 @@ class ClockViewModel(
     private fun startWeatherUpdates() {
         viewModelScope.launch {
             while (true) {
-                updateMexicoWeather()
+                updateWeather()
                 delay(15 * 60 * 1000L)
             }
         }
     }
 
-    private suspend fun updateMexicoWeather() {
+    private suspend fun updateWeather() {
 
         _uiState.update {
             it.copy(
                 isWeatherLoading = true,
-                weatherError = null
+                weatherError = null,
+                isLoading = StatusLoading.SHOW_LOADING
             )
         }
 
-        // Ciudad de México
-        getClockWeatherUseCase(
-            latitude = 19.4326,
-            longitude = -99.1332,
-            timezone = "America/Mexico_City"
-        ).onStart {
-            _uiState.update { state -> state.copy(isLoading = StatusLoading.SHOW_LOADING) }
-        }.catch {
+        try {
+            coroutineScope {
+                val mexicoDeferred = async {
+                    updateCityWeather(
+                        latitude = 19.4326,
+                        longitude = -99.1332,
+                        timezone = "America/Mexico_City",
+                        isMexico = true
+                    )
+                }
+                val tokyoDeferred = async {
+                    updateCityWeather(
+                        latitude = 35.6762,
+                        longitude = 139.6503,
+                        timezone = "Asia/Tokyo",
+                        isMexico = false
+                    )
+                }
+                mexicoDeferred.await()
+                tokyoDeferred.await()
+            }
+
+        } finally {
             _uiState.update { state ->
                 state.copy(
-                    isLoading = StatusLoading.DISMISS_LOADING,
-                    errorDialog = setErrorDialog(),
+                    isWeatherLoading = false,
+                    isLoading = StatusLoading.DISMISS_LOADING
                 )
             }
-        }.collect { mexicoResult ->
-            val mexicoWeather = when (mexicoResult) {
-                is NetworkResult.Success -> mexicoResult.response
-                is NetworkResult.Error -> null
-            }
-            _uiState.update { currentState ->
-                currentState.copy(
-
-                    mexicoTemperature = mexicoWeather?.let {
-                        "${it.temperature} °C"
-                    } ?: currentState.mexicoTemperature,
-
-                    mexicoHumidity = mexicoWeather?.let {
-                        "${it.humidity}%"
-                    } ?: currentState.mexicoHumidity,
-
-                    mexicoWeatherCode = mexicoWeather?.weatherCode
-                        ?: currentState.mexicoWeatherCode,
-
-                    mexicoWindSpeed = mexicoWeather?.let {
-                        "${it.windSpeed} km/h"
-                    } ?: currentState.mexicoWindSpeed,
-                )
-            }
-            updateTokioWeather()
         }
     }
 
+    private suspend fun updateCityWeather(
+        latitude: Double,
+        longitude: Double,
+        timezone: String,
+        isMexico: Boolean
+    ) {
+        try {
+            getClockWeatherUseCase(
+                latitude = latitude,
+                longitude = longitude,
+                timezone = timezone
+            ).catch {
+                val dialog = setErrorDialog()
+                _uiState.update { state ->
+                    state.copy(errorDialog = dialog)
+                }
+            }.collect { result ->
+                when (result) {
 
-    private suspend fun updateTokioWeather() {
-        // Tokio
-        getClockWeatherUseCase(
-            latitude = 35.6762,
-            longitude = 139.6503,
-            timezone = "Asia/Tokyo"
-        ).onStart {
-            _uiState.update { state -> state.copy(isLoading = StatusLoading.SHOW_LOADING) }
-        }.catch {
-            _uiState.update { state ->
-                state.copy(
-                    isLoading = StatusLoading.DISMISS_LOADING,
-                    errorDialog = setErrorDialog(),
-                )
-            }
-        }.collect { tokioResult ->
+                    is NetworkResult.Success -> {
+                        updateWeatherState(
+                            weather = result.response,
+                            isMexico = isMexico
+                        )
+                    }
 
-            val tokyoWeather = when (tokioResult) {
-                is NetworkResult.Success -> tokioResult.response
-                is NetworkResult.Error -> null
+                    is NetworkResult.Error -> {
+                        updateWeatherState(null, isMexico = isMexico)
+                        val dialog = setErrorDialog()
+
+                        _uiState.update {
+                            it.copy(errorDialog = dialog)
+                        }
+                    }
+                }
             }
-            _uiState.update { currentState ->
+
+        } catch (exception: CancellationException) {
+            throw exception
+        }
+    }
+
+    private fun updateWeatherState(
+        weather: ClockWeatherModel?,
+        isMexico: Boolean
+    ) {
+        _uiState.update { currentState ->
+
+            if (isMexico) {
                 currentState.copy(
-                    tokyoTemperature = tokyoWeather?.let {
+                    mexicoTemperature = weather?.let {
+                        "${it.temperature} °C"
+                    } ?: currentState.mexicoTemperature,
+                    mexicoHumidity = weather?.let {
+                        "${it.humidity}%"
+                    } ?: currentState.mexicoHumidity,
+                    mexicoWeatherCode = weather?.weatherCode
+                        ?: currentState.mexicoWeatherCode,
+                    mexicoWindSpeed = weather?.let {
+                        "${it.windSpeed} km/h"
+                    } ?: currentState.mexicoWindSpeed
+                )
+            } else {
+                currentState.copy(
+                    tokyoTemperature = weather?.let {
                         "${it.temperature} °C"
                     } ?: currentState.tokyoTemperature,
-
-                    tokyoHumidity = tokyoWeather?.let {
+                    tokyoHumidity = weather?.let {
                         "${it.humidity}%"
                     } ?: currentState.tokyoHumidity,
-
-                    tokyoWeatherCode = tokyoWeather?.weatherCode
+                    tokyoWeatherCode = weather?.weatherCode
                         ?: currentState.tokyoWeatherCode,
-
-                    tokyoWindSpeed = tokyoWeather?.let {
+                    tokyoWindSpeed = weather?.let {
                         "${it.windSpeed} km/h"
-                    } ?: currentState.tokyoWindSpeed,
-
-                    isWeatherLoading = false,
-                    isLoading = StatusLoading.DISMISS_LOADING
+                    } ?: currentState.tokyoWindSpeed
                 )
             }
         }
